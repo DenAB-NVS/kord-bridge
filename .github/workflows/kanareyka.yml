@@ -1,0 +1,47 @@
+name: канарейка руки
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  kanareyka:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Возраст эха
+        id: echo
+        run: |
+          LAST=$(curl -s "https://api.github.com/repos/KordinapsArhanHome/kord-echo/commits?per_page=1" | jq -r '.[0].commit.committer.date // empty')
+          if [ -z "$LAST" ]; then
+            echo "age=999999" >> "$GITHUB_OUTPUT"
+          else
+            AGE=$(( $(date +%s) - $(date -d "$LAST" +%s) ))
+            echo "age=$AGE" >> "$GITHUB_OUTPUT"
+            echo "последний коммит эха: $LAST ($AGE сек назад)"
+          fi
+      - name: Крик — рука молчит
+        if: steps.echo.outputs.age > 7200
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          N=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --json number,title --jq '[.[] | select(.title | startswith("КАНАРЕЙКА"))] | length')
+          if [ "$N" = "0" ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" \
+              -t "КАНАРЕЙКА: рука молчит — эхо старше 2 часов" \
+              -b "Автоматическая проверка: последний коммит kord-echo старше 2 часов. Рука не дышит. Открыть Termux на телефоне руки и проверить: pgrep -af kord-sluzhba; tail -30 ~/kord-sluzhba.log; при пустом pgrep: termux-wake-lock; nohup bash ~/kord-sluzhba.sh >> ~/kord-sluzhba.log 2>&1 &. (Сторож kord-bridge, 30.11.2026)"
+            echo "крик поднят"
+          else
+            echo "крик уже поднят"
+          fi
+      - name: Тишина — рука дышит
+        if: steps.echo.outputs.age <= 7200
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh issue list -R "$GITHUB_REPOSITORY" --state open --json number,title --jq '.[] | select(.title | startswith("КАНАРЕЙКА")) | .number' | while read -r n; do
+            gh issue close "$n" -R "$GITHUB_REPOSITORY" -c "рука дышит, эхо свежее"
+          done
+          echo "открытых криков нет"
